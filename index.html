@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Comfy Batch Frontend</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- STARTUP: запрос адреса бэкенда + HF-токена -->
+  <div id="startup-screen">
+    <div class="startup-card">
+      <h1>Connect to Comfy Backend</h1>
+      <p class="startup-text">
+        1) Вставь URL бэкенда (Colab).<br/>
+        2) Введи HF-токен (для авторизации).<br/>
+        После этого загрузится основной интерфейс.
+      </p>
+
+      <div class="field-group">
+        <label for="backend-url-input">Backend URL</label>
+        <input
+          id="backend-url-input"
+          type="text"
+          placeholder="https://your-colab-backend-url"
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="hf-token-input">HF Token</label>
+        <input
+          id="hf-token-input"
+          type="password"
+          placeholder="hf_xxx..."
+        />
+        <div class="hint">
+          Токен хранится только в памяти браузера, без localStorage.
+        </div>
+      </div>
+
+      <div class="control-row">
+        <button id="btn-startup-connect" class="primary">
+          Connect
+        </button>
+      </div>
+
+      <div id="startup-status" class="startup-status">
+        Waiting for input…
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP: скрыт до успешного коннекта -->
+  <div id="app" class="hidden">
+    <header class="app-header">
+      <div class="app-title">
+        <h1>Comfy Batch Processor</h1>
+        <div class="repo-name">
+          Repo: <span id="repo-name">loading…</span>
+        </div>
+      </div>
+      <div class="app-status">
+        <span id="backend-status-indicator" class="status-dot status-unknown"></span>
+        <span id="backend-status-text">Backend not connected</span>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- LEFT SIDEBAR: controls -->
+      <section class="sidebar">
+        <section class="box">
+          <h2>Images</h2>
+          <div class="control-row">
+            <button id="btn-load-images">Load Images</button>
+          </div>
+          <div class="control-row">
+            <button id="btn-select-all" class="secondary">Select All</button>
+            <button id="btn-clear-selection" class="secondary">Clear</button>
+            <button id="btn-invert-selection" class="secondary">Invert</button>
+          </div>
+          <div class="control-row">
+            <button id="btn-start" class="primary" disabled>
+              Start Batch (0 selected)
+            </button>
+            <button id="btn-stop" class="secondary">
+              Stop
+            </button>
+          </div>
+          <div class="control-row">
+            <div id="job-status-line" class="job-status-line">No active job</div>
+          </div>
+        </section>
+
+        <!-- DETAILERS CONFIG -->
+        <section class="box">
+          <h2>Detailers</h2>
+
+          <!-- Detailer 1 -->
+          <div class="accordion" data-detailer="1">
+            <div class="accordion-header">
+              <label>
+                <input type="checkbox" class="detailer-enable" data-detailer="1" checked />
+                Detailer 1
+              </label>
+              <button class="accordion-toggle" type="button">▼</button>
+            </div>
+            <div class="accordion-body">
+              <div class="field-group">
+                <label>Mask model (YOLO .pt)</label>
+                <select class="detailer-mask" data-detailer="1"></select>
+              </div>
+              <div class="field-group">
+                <label>Checkpoint (FLUX GGUF)</label>
+                <select class="detailer-ckpt" data-detailer="1"></select>
+              </div>
+
+              <div class="field-group">
+                <label>Prompt</label>
+                <textarea class="detailer-prompt" data-detailer="1" rows="2"></textarea>
+              </div>
+              <div class="field-group">
+                <label>Negative prompt</label>
+                <textarea class="detailer-negative" data-detailer="1" rows="2"></textarea>
+              </div>
+
+              <details class="details-advanced" open>
+                <summary>Advanced</summary>
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Steps</label>
+                    <input type="number" class="detailer-steps" data-detailer="1"
+                           min="1" max="50" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>CFG</label>
+                    <input type="number" class="detailer-cfg" data-detailer="1"
+                           min="0.5" max="20" step="0.1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Denoise</label>
+                    <input type="number" class="detailer-denoise" data-detailer="1"
+                           min="0" max="1" step="0.01" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>BBox padding (px)</label>
+                    <input type="number" class="detailer-bbox" data-detailer="1"
+                           min="0" max="128" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Mask feather</label>
+                    <input type="number" class="detailer-feather" data-detailer="1"
+                           min="0" max="64" step="1" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Sampler</label>
+                    <select class="detailer-sampler" data-detailer="1">
+                      <option value="euler">euler</option>
+                      <option value="euler_ancestral">euler_ancestral</option>
+                      <option value="ddim">ddim</option>
+                      <option value="dpmpp_2m">dpmpp_2m</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label>Scheduler</label>
+                    <select class="detailer-scheduler" data-detailer="1">
+                      <option value="normal">normal</option>
+                      <option value="karras">karras</option>
+                      <option value="exponential">exponential</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="lora-list" data-detailer="1">
+                  <h3>LoRA (up to 6)</h3>
+                  <!-- 6 rows -->
+                  <div class="lora-row" data-lora-index="0" data-detailer="1">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="1" data-detailer="1">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="2" data-detailer="1">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="3" data-detailer="1">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="4" data-detailer="1">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="5" data-detailer="1">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Detailer 2 -->
+          <div class="accordion" data-detailer="2">
+            <div class="accordion-header">
+              <label>
+                <input type="checkbox" class="detailer-enable" data-detailer="2" />
+                Detailer 2
+              </label>
+              <button class="accordion-toggle" type="button">▼</button>
+            </div>
+            <div class="accordion-body">
+              <div class="field-group">
+                <label>Mask model (YOLO .pt)</label>
+                <select class="detailer-mask" data-detailer="2"></select>
+              </div>
+              <div class="field-group">
+                <label>Checkpoint (FLUX GGUF)</label>
+                <select class="detailer-ckpt" data-detailer="2"></select>
+              </div>
+
+              <div class="field-group">
+                <label>Prompt</label>
+                <textarea class="detailer-prompt" data-detailer="2" rows="2"></textarea>
+              </div>
+              <div class="field-group">
+                <label>Negative prompt</label>
+                <textarea class="detailer-negative" data-detailer="2" rows="2"></textarea>
+              </div>
+
+              <details class="details-advanced">
+                <summary>Advanced</summary>
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Steps</label>
+                    <input type="number" class="detailer-steps" data-detailer="2"
+                           min="1" max="50" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>CFG</label>
+                    <input type="number" class="detailer-cfg" data-detailer="2"
+                           min="0.5" max="20" step="0.1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Denoise</label>
+                    <input type="number" class="detailer-denoise" data-detailer="2"
+                           min="0" max="1" step="0.01" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>BBox padding (px)</label>
+                    <input type="number" class="detailer-bbox" data-detailer="2"
+                           min="0" max="128" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Mask feather</label>
+                    <input type="number" class="detailer-feather" data-detailer="2"
+                           min="0" max="64" step="1" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Sampler</label>
+                    <select class="detailer-sampler" data-detailer="2">
+                      <option value="euler">euler</option>
+                      <option value="euler_ancestral">euler_ancestral</option>
+                      <option value="ddim">ddim</option>
+                      <option value="dpmpp_2m">dpmpp_2m</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label>Scheduler</label>
+                    <select class="detailer-scheduler" data-detailer="2">
+                      <option value="normal">normal</option>
+                      <option value="karras">karras</option>
+                      <option value="exponential">exponential</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="lora-list" data-detailer="2">
+                  <h3>LoRA (up to 6)</h3>
+                  <!-- 6 rows -->
+                  <div class="lora-row" data-lora-index="0" data-detailer="2">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="1" data-detailer="2">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="2" data-detailer="2">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="3" data-detailer="2">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="4" data-detailer="2">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="5" data-detailer="2">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Detailer 3 -->
+          <div class="accordion" data-detailer="3">
+            <div class="accordion-header">
+              <label>
+                <input type="checkbox" class="detailer-enable" data-detailer="3" />
+                Detailer 3
+              </label>
+              <button class="accordion-toggle" type="button">▼</button>
+            </div>
+            <div class="accordion-body">
+              <div class="field-group">
+                <label>Mask model (YOLO .pt)</label>
+                <select class="detailer-mask" data-detailer="3"></select>
+              </div>
+              <div class="field-group">
+                <label>Checkpoint (FLUX GGUF)</label>
+                <select class="detailer-ckpt" data-detailer="3"></select>
+              </div>
+
+              <div class="field-group">
+                <label>Prompt</label>
+                <textarea class="detailer-prompt" data-detailer="3" rows="2"></textarea>
+              </div>
+              <div class="field-group">
+                <label>Negative prompt</label>
+                <textarea class="detailer-negative" data-detailer="3" rows="2"></textarea>
+              </div>
+
+              <details class="details-advanced">
+                <summary>Advanced</summary>
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Steps</label>
+                    <input type="number" class="detailer-steps" data-detailer="3"
+                           min="1" max="50" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>CFG</label>
+                    <input type="number" class="detailer-cfg" data-detailer="3"
+                           min="0.5" max="20" step="0.1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Denoise</label>
+                    <input type="number" class="detailer-denoise" data-detailer="3"
+                           min="0" max="1" step="0.01" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>BBox padding (px)</label>
+                    <input type="number" class="detailer-bbox" data-detailer="3"
+                           min="0" max="128" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Mask feather</label>
+                    <input type="number" class="detailer-feather" data-detailer="3"
+                           min="0" max="64" step="1" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Sampler</label>
+                    <select class="detailer-sampler" data-detailer="3">
+                      <option value="euler">euler</option>
+                      <option value="euler_ancestral">euler_ancestral</option>
+                      <option value="ddim">ddim</option>
+                      <option value="dpmpp_2m">dpmpp_2m</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label>Scheduler</label>
+                    <select class="detailer-scheduler" data-detailer="3">
+                      <option value="normal">normal</option>
+                      <option value="karras">karras</option>
+                      <option value="exponential">exponential</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="lora-list" data-detailer="3">
+                  <h3>LoRA (up to 6)</h3>
+                  <!-- 6 rows -->
+                  <div class="lora-row" data-lora-index="0" data-detailer="3">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="1" data-detailer="3">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="2" data-detailer="3">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="3" data-detailer="3">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="4" data-detailer="3">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="5" data-detailer="3">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Detailer 4 -->
+          <div class="accordion" data-detailer="4">
+            <div class="accordion-header">
+              <label>
+                <input type="checkbox" class="detailer-enable" data-detailer="4" />
+                Detailer 4
+              </label>
+              <button class="accordion-toggle" type="button">▼</button>
+            </div>
+            <div class="accordion-body">
+              <div class="field-group">
+                <label>Mask model (YOLO .pt)</label>
+                <select class="detailer-mask" data-detailer="4"></select>
+              </div>
+              <div class="field-group">
+                <label>Checkpoint (FLUX GGUF)</label>
+                <select class="detailer-ckpt" data-detailer="4"></select>
+              </div>
+
+              <div class="field-group">
+                <label>Prompt</label>
+                <textarea class="detailer-prompt" data-detailer="4" rows="2"></textarea>
+              </div>
+              <div class="field-group">
+                <label>Negative prompt</label>
+                <textarea class="detailer-negative" data-detailer="4" rows="2"></textarea>
+              </div>
+
+              <details class="details-advanced">
+                <summary>Advanced</summary>
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Steps</label>
+                    <input type="number" class="detailer-steps" data-detailer="4"
+                           min="1" max="50" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>CFG</label>
+                    <input type="number" class="detailer-cfg" data-detailer="4"
+                           min="0.5" max="20" step="0.1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Denoise</label>
+                    <input type="number" class="detailer-denoise" data-detailer="4"
+                           min="0" max="1" step="0.01" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>BBox padding (px)</label>
+                    <input type="number" class="detailer-bbox" data-detailer="4"
+                           min="0" max="128" step="1" />
+                  </div>
+                  <div class="field-group">
+                    <label>Mask feather</label>
+                    <input type="number" class="detailer-feather" data-detailer="4"
+                           min="0" max="64" step="1" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field-group">
+                    <label>Sampler</label>
+                    <select class="detailer-sampler" data-detailer="4">
+                      <option value="euler">euler</option>
+                      <option value="euler_ancestral">euler_ancestral</option>
+                      <option value="ddim">ddim</option>
+                      <option value="dpmpp_2m">dpmpp_2m</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label>Scheduler</label>
+                    <select class="detailer-scheduler" data-detailer="4">
+                      <option value="normal">normal</option>
+                      <option value="karras">karras</option>
+                      <option value="exponential">exponential</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="lora-list" data-detailer="4">
+                  <h3>LoRA (up to 6)</h3>
+                  <!-- 6 rows -->
+                  <div class="lora-row" data-lora-index="0" data-detailer="4">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="1" data-detailer="4">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="2" data-detailer="4">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="3" data-detailer="4">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="4" data-detailer="4">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                  <div class="lora-row" data-lora-index="5" data-detailer="4">
+                    <select class="lora-name"></select>
+                    <input type="number" class="lora-weight" value="0.0" step="0.1" min="-5" max="5" />
+                    <input type="text" class="lora-trigger" placeholder="Trigger phrase" />
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- RIGHT: galleries -->
+      <section class="galleries">
+        <section class="box">
+          <h2>Before</h2>
+          <div id="before-gallery" class="image-grid"></div>
+        </section>
+
+        <section class="box">
+          <h2>After (processed)</h2>
+          <div id="after-gallery" class="image-grid"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
