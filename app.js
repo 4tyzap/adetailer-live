@@ -3,11 +3,11 @@
 // Состояние приложения
 const state = {
   api: {
-    baseUrl: null,
-    hfToken: null,
+    baseUrl: null,   // URL бэкенда от пользователя
+    hfToken: null,   // HF-токен, пока только на клиенте
   },
   config: null,
-  images: [],          // [{id, name, thumbUrl, fullUrl}]
+  images: [],          // [{id, name, thumbUrl, url, ...}]
   processedImages: [], // [{id, name, url, createdAt}]
   selectedIds: new Set(),
   job: {
@@ -25,6 +25,14 @@ function qs(sel, root = document) {
 }
 function qsa(sel, root = document) {
   return Array.from(root.querySelectorAll(sel));
+}
+
+// Склейка относительных URL с базовым URL бэка
+function resolveUrl(u) {
+  if (!u) return "";
+  if (/^https?:\/\//i.test(u)) return u; // уже полный
+  if (!state.api.baseUrl) return u;
+  return state.api.baseUrl.replace(/\/+$/, "") + u;
 }
 
 function setBackendStatus(status, text) {
@@ -51,15 +59,9 @@ function setStartupStatus(text, kind = "info") {
   if (kind === "ok") el.classList.add("ok");
 }
 
-// заголовки авторизации для всех запросов
+// ВАЖНО: теперь НИКАКИХ кастомных заголовков для CORS-простоты
 function authHeaders() {
-  const headers = {};
-  const t = state.api.hfToken;
-  if (t) {
-    headers["Authorization"] = `Bearer ${t}`;
-    headers["X-HF-Token"] = t;
-  }
-  return headers;
+  return {};
 }
 
 async function apiGet(path) {
@@ -68,6 +70,7 @@ async function apiGet(path) {
   const res = await fetch(url, {
     method: "GET",
     headers: authHeaders(),
+    // mode: "cors" по умолчанию
   });
   if (!res.ok) {
     throw new Error(`GET ${path} failed: ${res.status}`);
@@ -97,7 +100,6 @@ async function apiPost(path, body) {
 function initStartup() {
   const btn = qs("#btn-startup-connect");
   if (!btn) return;
-
   btn.addEventListener("click", handleStartupConnect);
 }
 
@@ -114,24 +116,22 @@ async function handleStartupConnect() {
     return;
   }
 
-  // нормализуем URL
   baseUrl = baseUrl.replace(/\/+$/, "");
   state.api.baseUrl = baseUrl;
-  state.api.hfToken = hfToken || null;
+  state.api.hfToken = hfToken || null; // сейчас только храним, не отправляем
 
   setBackendStatus("unknown", "Connecting…");
   setStartupStatus("Connecting to backend…", "info");
 
   try {
     await initApp();
-    // успех: скрываем стартовый экран, показываем основное приложение
     const startup = qs("#startup-screen");
     const app = qs("#app");
     if (startup) startup.classList.add("hidden");
     if (app) app.classList.remove("hidden");
     setStartupStatus("Connected", "ok");
   } catch (e) {
-    console.error(e);
+    console.error("Startup error:", e);
     setBackendStatus("error", "Backend error");
     setStartupStatus(`Error: ${e.message}`, "error");
   }
@@ -144,7 +144,6 @@ async function initApp() {
     state.mainUiWired = true;
   }
 
-  // загружаем конфиг, потом изображения и обработанные
   await loadConfig();
   await Promise.all([loadImages(), loadProcessed()]);
   setBackendStatus("ok", "Backend connected");
@@ -233,7 +232,7 @@ function renderBeforeGallery() {
     }
 
     const imgEl = document.createElement("img");
-    imgEl.src = img.thumbUrl || img.url || img.fullUrl || "";
+    imgEl.src = resolveUrl(img.thumbUrl || img.url || img.fullUrl || "");
     imgEl.alt = img.name || img.id;
 
     const overlay = document.createElement("div");
@@ -263,7 +262,7 @@ function renderAfterGallery() {
     card.className = "image-card";
 
     const imgEl = document.createElement("img");
-    imgEl.src = img.url || img.thumbUrl || "";
+    imgEl.src = resolveUrl(img.url || img.thumbUrl || "");
     imgEl.alt = img.name || img.id;
 
     const footer = document.createElement("div");
@@ -390,6 +389,7 @@ async function startBatch() {
     const payload = {
       imageIds,
       detailers,
+      // при желании можно сюда добавить hfToken: state.api.hfToken
     };
 
     const res = await apiPost("/api/process", payload);
@@ -402,7 +402,7 @@ async function startBatch() {
 
     startPollingJob(jobId);
   } catch (e) {
-    console.error(e);
+    console.error("startBatch error:", e);
     state.job.status = "error";
     setJobStatusLine(`Error: ${e.message}`);
     updateStartButton();
@@ -454,7 +454,7 @@ async function pollJobStatus(jobId) {
       updateStartButton();
     }
   } catch (e) {
-    console.error(e);
+    console.error("pollJobStatus error:", e);
     if (state.pollTimer) {
       clearInterval(state.pollTimer);
       state.pollTimer = null;
@@ -474,7 +474,7 @@ async function stopBatch() {
   try {
     await apiPost(`/api/job/${encodeURIComponent(jobId)}/stop`, {});
   } catch (e) {
-    console.error(e);
+    console.error("stopBatch error:", e);
   } finally {
     if (state.pollTimer) {
       clearInterval(state.pollTimer);
@@ -494,7 +494,7 @@ function wireMainUI() {
       setJobStatusLine("Loading images…");
       await loadImages();
     } catch (e) {
-      console.error(e);
+      console.error("loadImages error:", e);
       setJobStatusLine(`Error loading images: ${e.message}`);
     }
   });
@@ -506,7 +506,7 @@ function wireMainUI() {
   qs("#btn-start")?.addEventListener("click", startBatch);
   qs("#btn-stop")?.addEventListener("click", stopBatch);
 
-  // simple accordion
+  // простой аккордеон
   qsa(".accordion").forEach((acc) => {
     const headerBtn = acc.querySelector(".accordion-toggle");
     const body = acc.querySelector(".accordion-body");
